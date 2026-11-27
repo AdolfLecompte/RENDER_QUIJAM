@@ -14,7 +14,7 @@
 
 **Alrededores** (`Surroundings.tsx`, `Vehicles.tsx`): avenida con estación del Transmetro y buses articulados, parqueaderos con rayas, calles laterales, casas con arco, balcón y rejas, árboles, alumbrado de brazo curvo, central de frío con tanques.
 
-**Piezas** (`Pieces*.tsx`, `pieceKit.tsx`): catálogo a tamaño real con despiece y partes numeradas: UMA, difusor, boquilla, ventilador, chiller, tanque, fan-coil, andamios, puntal, grúa, módulo con marco, dado, cilindro, arco y corte del césped híbrido.
+**Piezas** (`Pieces*.tsx`, `pieceKit.tsx`): catálogo a tamaño real con despiece y partes numeradas: UMA, difusor, boquilla, ventilador, chiller, tanque, fan-coil, andamios (tradicional con rosetones, acoples, plataformas y escalera; retráctil), puntal telescópico con cable de viento, grúa, módulo con marco, dado con refuerzo y pernos de anclaje, cilindro con bisagra, válvula y central hidráulica, arco y corte del césped híbrido.
 
 **HUD** (`Hud.tsx`): dock con Inicio, Recorrido, Demo, Partes, Piezas, Buscar, Impacto y Ajustes; puntos de interés; brújula.
 
@@ -61,7 +61,7 @@ Pruebas con clics: Chrome headless con `--use-gl=angle --use-angle=swiftshader -
 - Decisión abierta: ¿el anillo es de un solo uso (2033-35) o reutilizable?
 
 **Modelo y diseño**
-- Detallar andamio, puntal, dado y cilindro con el nivel de la grúa y el módulo.
+- El andamio retráctil sigue con el detalle anterior; falta subirlo al nivel del andamio tradicional, el puntal, el dado y el cilindro (ya detallados en `PiecesTemp.tsx`).
 - El render promocional muestra cosas que no tenemos: aro de cubierta blanco y ancho, plaza de acceso con rampas y palmeras, foso de jardín oscuro, campo secundario detrás e interior casi todo rojo.
 - Alrededores: la ubicación del puente peatonal y la orientación de las calles son aproximadas.
 - Niveles y rampas exteriores de concreto de la estructura de 1986, todavía simplificados.
