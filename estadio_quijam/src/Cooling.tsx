@@ -109,6 +109,16 @@ function Label({ at, children }: { at: readonly [number, number, number]; childr
 }
 
 export function Cooling({ p }: { p: number }) {
+  const grille = useMemo(
+    () =>
+      canvasTex(128, (g, sz) => {
+        g.fillStyle = '#d9f6ff'
+        g.fillRect(0, 0, sz, sz)
+        g.fillStyle = '#1b3f55'
+        for (let i = 0; i < 6; i++) g.fillRect(14, 12 + i * 17, sz - 28, 8)
+      }),
+    [],
+  )
   const g = useMemo(() => {
     // air handlers: one per sector in the concourse under the upper stand
     const ahuAngles = Array.from({ length: N_AHU }, (_, i) => angle(i, N_AHU, 0.5))
@@ -152,7 +162,7 @@ export function Cooling({ p }: { p: number }) {
     const mainSupply = [new Vector3(PLANT.x + 10, -3, PLANT.z - 22), new Vector3(-40, -3, 160), new Vector3(-10, -3, 118), vec(Math.PI / 2, 59, -3)]
     const mainReturn = [new Vector3(PLANT.x + 18, -5, PLANT.z - 22), new Vector3(-34, -5, 160), new Vector3(-6, -5, 114), vec(Math.PI / 2, 56, -5)]
     const intake = [new Vector3(0, -6, 112), new Vector3(-30, -6, 150), new Vector3(PLANT.x + 24, -6, PLANT.z - 22)]
-    const toRiver = [new Vector3(PLANT.x - 14, -3, PLANT.z + 22), new Vector3(PLANT.x - 20, -3, 255), new Vector3(PLANT.x - 24, -3, 305)]
+    const toRiver = [new Vector3(PLANT.x - 14, -3, PLANT.z + 22), new Vector3(PLANT.x - 16, -3, 252), new Vector3(PLANT.x - 18, -2, 268)]
     const heat = canvasTex(512, (c, s) => {
       const grad = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2)
       grad.addColorStop(0, 'rgba(40,120,255,0.55)')
@@ -165,7 +175,8 @@ export function Cooling({ p }: { p: number }) {
       c.fillRect(0, 0, s, s)
     })
     heat.repeat.set(1, 1)
-    return { ahus, coils, ducts, supplyBr, returnBr, diffusers, nozzles, pitchRing, risers, feeds, layerLow, layerUp, radiant, mainSupply, mainReturn, intake, toRiver, heat }
+    const plumes: Item[] = diffusers.filter((_, i) => i % 3 === 0).map((d) => ({ p: [d.p[0], d.p[1] + 0.95, d.p[2]] as const, ry: d.ry }))
+    return { ahus, coils, ducts, supplyBr, returnBr, diffusers, plumes, nozzles, pitchRing, risers, feeds, layerLow, layerUp, radiant, mainSupply, mainReturn, intake, toRiver, heat }
   }, [])
 
   // Each ring module brings its own fan-coil, plugged into the chilled-water trench with quick couplings, so no
@@ -221,6 +232,19 @@ export function Cooling({ p }: { p: number }) {
       <Beams segs={g.returnBr} radius={0.5} emissive={C.ret} />
       <Tube points={g.intake} radius={1.0} color={C.creek} />
       <Tube points={g.toRiver} radius={1.1} color={C.cond} />
+      {/* the river is drawn next to the plant for the diagram; the real one is far away */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[PLANT.x, -0.6, 300]}>
+        <planeGeometry args={[420, 62]} />
+        <meshBasicMaterial color="#3f86d6" transparent opacity={0.75} userData={{ cool: true }} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[PLANT.x, -0.55, 268.5]}>
+        <planeGeometry args={[420, 3]} />
+        <meshBasicMaterial color="#b9a77a" userData={{ cool: true }} />
+      </mesh>
+      <mesh position={[PLANT.x - 18, -1, 270]}>
+        <cylinderGeometry args={[2.2, 1.4, 3, 12]} />
+        <meshBasicMaterial color={C.cond} userData={{ cool: true }} />
+      </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[PLANT.x - 24, -0.25, 322]}>
         <planeGeometry args={[420, 36]} />
         <meshStandardMaterial color="#3a6ea5" roughness={0.2} metalness={0.3} userData={{ cool: true }} />
@@ -255,9 +279,14 @@ export function Cooling({ p }: { p: number }) {
       {plenums.map((pts, i) => (
         <Tube key={i} points={pts} radius={0.55} color={C.air} closed />
       ))}
+      {/* under-seat displacement diffusers: slotted grille, and the soft cold plume that rises from each */}
       <Scatter items={g.diffusers}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial color="#e6fbff" userData={{ cool: true }} />
+        <meshBasicMaterial map={grille} userData={{ cool: true }} />
+      </Scatter>
+      <Scatter items={g.plumes}>
+        <cylinderGeometry args={[0.75, 0.2, 1.7, 8, 1, true]} />
+        <meshBasicMaterial color={C.air} transparent opacity={0.16} depthWrite={false} side={DoubleSide} userData={{ cool: true }} />
       </Scatter>
 
       {ringCool.fan.length > 0 && (
@@ -280,9 +309,18 @@ export function Cooling({ p }: { p: number }) {
       <Beams segs={g.pitchRing} radius={0.45} emissive={C.air} />
       <Beams segs={g.risers} radius={0.18} emissive={C.air} />
       <Beams segs={g.feeds} radius={0.4} emissive={C.air} />
-      <Scatter items={g.nozzles}>
-        <cylinderGeometry args={[0.45, 0.8, 1.4, 8]} />
-        <meshBasicMaterial color="#e6fbff" userData={{ cool: true }} />
+      {/* pop-up jet nozzles: flush cover plate, swivel ball, outlet barrel with a vane ring */}
+      <Scatter items={g.nozzles.map((n) => ({ ...n, p: [n.p[0], n.p[1] - 0.3, n.p[2]] as const }))}>
+        <cylinderGeometry args={[1.1, 1.1, 0.25, 14]} />
+        <meshStandardMaterial color="#59636d" metalness={0.7} roughness={0.4} userData={{ cool: true }} />
+      </Scatter>
+      <Scatter items={g.nozzles.map((n) => ({ ...n, p: [n.p[0], n.p[1] + 0.1, n.p[2]] as const }))}>
+        <sphereGeometry args={[0.7, 10, 8]} />
+        <meshStandardMaterial color="#e3e7ea" metalness={0.6} roughness={0.35} userData={{ cool: true }} />
+      </Scatter>
+      <Scatter items={g.nozzles.map((n) => ({ ...n, p: [n.p[0], n.p[1] + 0.9, n.p[2]] as const }))}>
+        <cylinderGeometry args={[0.5, 0.65, 1.0, 10, 1, true]} />
+        <meshStandardMaterial color="#e6fbff" emissive="#38d0ff" emissiveIntensity={0.7} side={DoubleSide} userData={{ cool: true }} />
       </Scatter>
 
       {/* cold layer over seats and pitch */}
@@ -379,7 +417,7 @@ export function Cooling({ p }: { p: number }) {
       <Label at={[PLANT.x, 33, PLANT.z]}>Central de frío: chillers a 5 °C</Label>
       <Label at={[PLANT.x + 52, 30, PLANT.z + 6]}>Tanques térmicos</Label>
       <Label at={[0, -3, 112]}>Cisterna 30.000 m³ (agua de arroyo)</Label>
-      <Label at={[PLANT.x - 24, 4, 305]}>Río Magdalena: rechazo de calor</Label>
+      <Label at={[PLANT.x - 18, 6, 285]}>Río Magdalena (esquema: en la realidad queda a varios km)</Label>
       <Label at={[curvePoint(0, 59)[0], 3, 0]}>Anillo de agua helada (ida y retorno)</Label>
       <Label at={[curvePoint(0, 27)[0], 9, 0]}>Unidades manejadoras: enfrían y deshumidifican</Label>
       <Label at={[0, 6, curvePoint(Math.PI / 2, 3)[1]]}>Aire frío bajo los asientos</Label>

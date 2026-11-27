@@ -21,7 +21,7 @@ function outline(pts: [number, number][]) {
 // light [x, y, z].
 const SPEC = {
   car: { body: [1.8, 0.95, 4.4, 0.3], glass: [1.62, 0.6, 2.5, 0.96, -0.2], wheel: [0.34, 0.25, 0.88, 1.4], light: [0.62, 0.62, 2.2] },
-  bus: { body: [2.5, 3.0, 12, 0.45], glass: [2.56, 1.0, 11.2, 1.85, 0], wheel: [0.5, 0.35, 1.25, 3.8], light: [0.95, 1.0, 6] },
+  bus: { body: [2.5, 3.0, 18, 0.45], glass: [2.56, 1.0, 17.2, 1.85, 0], wheel: [0.5, 0.35, 1.25, 6.4], light: [0.95, 1.0, 9] },
 } as const
 
 const WHEEL_ROT = new Quaternion().setFromEuler(new Euler(0, 0, Math.PI / 2))
@@ -32,6 +32,7 @@ export function Vehicles({ kind, count, pose, animated = false }: { kind: Kind; 
   const glass = useRef<InstancedMesh>(null)
   const tires = useRef<InstancedMesh>(null)
   const hubs = useRef<InstancedMesh>(null)
+  const joint = useRef<InstancedMesh>(null)
   const heads = useRef<InstancedMesh>(null)
   const tails = useRef<InstancedMesh>(null)
   const geo = useMemo(
@@ -60,6 +61,7 @@ export function Vehicles({ kind, count, pose, animated = false }: { kind: Kind; 
       }
       put(body.current!, i, new Vector3(0, s.body[3], 0), new Vector3(s.body[0], s.body[1], s.body[2]))
       put(glass.current!, i, new Vector3(0, s.glass[3], s.glass[4]), new Vector3(s.glass[0], s.glass[1], s.glass[2]))
+      if (kind === 'bus') put(joint.current!, i, new Vector3(0, 1.9, 0), new Vector3(2.58, 2.6, 1.0))
       let k = 0
       for (const sx of [-1, 1])
         for (const sz of [-1, 1]) {
@@ -75,6 +77,7 @@ export function Vehicles({ kind, count, pose, animated = false }: { kind: Kind; 
       if (setColors) body.current!.setColorAt(i, tmp.c.set(v.color))
     }
     for (const m of [body, glass, tires, hubs, heads, tails]) m.current!.instanceMatrix.needsUpdate = true
+    if (joint.current) joint.current.instanceMatrix.needsUpdate = true
     if (setColors && body.current!.instanceColor) body.current!.instanceColor.needsUpdate = true
   }
 
@@ -91,12 +94,18 @@ export function Vehicles({ kind, count, pose, animated = false }: { kind: Kind; 
       <instancedMesh ref={glass} args={[kind === 'bus' ? geo.busGlass : geo.carGlass, undefined, count]} frustumCulled={false}>
         <meshStandardMaterial color="#17212c" metalness={0.85} roughness={0.1} />
       </instancedMesh>
+      {kind === 'bus' && (
+        <instancedMesh ref={joint} args={[undefined, undefined, count]} frustumCulled={false}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color="#0e1226" roughness={0.9} />
+        </instancedMesh>
+      )}
       <instancedMesh ref={tires} args={[undefined, undefined, count * 4]} frustumCulled={false}>
-        <cylinderGeometry args={[1, 1, 1, 14]} />
+        <cylinderGeometry args={[1, 1, 1, 8]} />
         <meshStandardMaterial color="#121212" roughness={0.95} />
       </instancedMesh>
       <instancedMesh ref={hubs} args={[undefined, undefined, count * 4]} frustumCulled={false}>
-        <cylinderGeometry args={[1, 1, 1, 10]} />
+        <cylinderGeometry args={[1, 1, 1, 6]} />
         <meshStandardMaterial color="#b8bec2" metalness={0.9} roughness={0.3} />
       </instancedMesh>
       <instancedMesh ref={heads} args={[undefined, undefined, count * 2]} frustumCulled={false}>
