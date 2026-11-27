@@ -2,13 +2,17 @@ import type { CSSProperties, ReactNode } from 'react'
 import { TOD, type Tod } from './lighting'
 import { POIS } from './pois'
 import { PIECES } from './pieces'
+import { PIECE_PARTS } from './piecesParts'
 import { TOUR } from './tour'
+import { ImpactPanel } from './Impact'
 import { ALL_PARTS, PART_LABELS, type PartKey } from './partsDef'
 
-export type Mode = 'inicio' | 'recorrido' | 'demo' | 'partes' | 'piezas' | 'buscar' | 'ajustes'
+export type Mode = 'inicio' | 'recorrido' | 'demo' | 'partes' | 'piezas' | 'buscar' | 'impacto' | 'ajustes'
 
 export type UI = {
   piece: string
+  pe: number
+  px: boolean
   parts: Record<PartKey, boolean>
   mode: Mode
   step: number
@@ -16,10 +20,14 @@ export type UI = {
   ring: boolean
   scrub: number | null
   playing: boolean
+  rate: number
+  until: number | null
+  auto: boolean
   dir: 1 | -1
   layers: boolean
   explode: number | null
   cooling: boolean
+  walk: boolean
   hex: boolean
   tod: Tod
   shadows: boolean
@@ -33,7 +41,10 @@ const css = `
 .hud *{box-sizing:border-box}
 .pill,.card{background:rgba(255,255,255,.93);backdrop-filter:blur(14px);box-shadow:0 8px 28px rgba(0,0,0,.2)}
 .pill{border-radius:999px}
-.card{border-radius:22px;padding:16px 18px}
+.card{border-radius:22px;padding:16px 18px;animation:rise .35s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.bar i{transform-origin:left}
 .hud h5{margin:0 0 4px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:${RED};font-weight:700}
 .hud h3{margin:0 0 6px;font-size:19px;line-height:1.15}
 .hud p{margin:0 0 12px;color:#3a4a6b}
@@ -41,7 +52,7 @@ const css = `
 .btn{padding:9px 14px;border-radius:999px;background:#eef1f7;font-weight:600}
 .btn:hover{background:#e1e6f0}
 .btn.go{background:${RED};color:#fff}
-.btn.go:hover{background:#278a37}
+.btn.go:hover{background:#10295c}
 .dock{display:flex;align-items:center;gap:2px;padding:7px 10px}
 .dock button{display:flex;flex-direction:column;align-items:center;gap:2px;width:62px;padding:7px 0 5px;border-radius:999px;font-size:11px;color:#4a5a7d}
 .dock button svg{width:20px;height:20px}
@@ -76,6 +87,7 @@ const css = `
 .poi{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border-radius:999px;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap;border:0;font:12px system-ui,sans-serif;color:#10295c}
 .poi:hover{transform:scale(1.06)}
 .poi i{width:14px;height:14px;border-radius:50%;background:${RED};box-shadow:0 0 0 3px rgba(200,16,46,.28)}
+.tag .num{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#c8102e;color:#fff;font-size:10px;margin-right:6px}
 .tag{padding:3px 9px;border-radius:999px;background:rgba(16,41,92,.9);color:#fff;font:11.5px system-ui,sans-serif;white-space:nowrap;pointer-events:none}
 .poi small{display:block;color:${RED};font-weight:700;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase}
 .poi b{display:block;font-size:13px}
@@ -91,9 +103,10 @@ const ICONS = {
   partes: I('M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5'),
   piezas: I('M12 2l9 5v10l-9 5-9-5V7zM12 12l9-5M12 12v10M12 12L3 7'),
   buscar: I('M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM21 21l-5.2-5.2'),
+  impacto: I('M4 20V10M10 20V4M16 20v-7M22 20H2'),
   ajustes: I('M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4'),
 }
-const LABELS: Record<Mode, string> = { inicio: 'Inicio', recorrido: 'Recorrido', demo: 'Demo', partes: 'Partes', piezas: 'Piezas', buscar: 'Buscar', ajustes: 'Ajustes' }
+const LABELS: Record<Mode, string> = { inicio: 'Inicio', recorrido: 'Recorrido', demo: 'Demo', partes: 'Partes', piezas: 'Piezas', buscar: 'Buscar', impacto: 'Impacto', ajustes: 'Ajustes' }
 const LEGEND: [string, string][] = [['#2f7bff', 'Agua helada (ida)'], ['#ff7a3d', 'Agua de retorno'], ['#20c997', 'Agua de condensación'], ['#38d0ff', 'Aire frío'], ['#ff9a3d', 'Aire caliente']]
 
 function Seg<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
@@ -115,7 +128,7 @@ function phaseText(p: number) {
   if (p >= 0.999) return 'Anillo montado'
   const k = Math.min(19, Math.floor(p * 20))
   const u = p * 20 - k
-  const step = u < 0.05 ? 'recogen el módulo' : u < 0.35 ? 'izan el módulo' : u < 0.6 ? 'lo giran sobre el panel abierto' : u < 0.88 ? 'lo bajan sobre su marco' : 'atornillan y cierran el panel'
+  const step = u < 0.05 ? 'recogen el módulo; el andamio sube con el marco' : u < 0.35 ? 'izan el módulo' : u < 0.6 ? 'lo giran sobre el panel abierto' : u < 0.88 ? 'lo bajan sobre su marco' : 'atornillan, cierran el panel y recogen el andamio'
   return `Tramos ${k + 1} y ${k + 21} de 40: ${step}`
 }
 
@@ -133,7 +146,8 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
   const p = ui.scrub ?? progress
   const matches = POIS.filter((x) => (x.name + ' ' + x.note).toLowerCase().includes(ui.query.toLowerCase()))
   const step = TOUR[ui.step]
-  const anchor = { bottom: 24, right: 24, width: 340 }
+  const last = ui.step === TOUR.length - 1
+  const anchor = { bottom: 104, right: 24, width: 340 }
   return (
     <>
       <style>{css}</style>
@@ -156,7 +170,7 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
       </div>
 
       {ui.cooling && (
-        <Card style={{ position: 'absolute', zIndex: 3, top: 90, right: 18, width: 300, maxHeight: 'calc(100vh - 260px)', overflowY: 'auto', padding: 14 }}>
+        <Card style={{ position: 'absolute', zIndex: 3, top: 90, right: 18, width: 300, maxHeight: ui.mode === 'recorrido' ? 'calc(100vh - 520px)' : 'calc(100vh - 260px)', overflowY: 'auto', padding: 14 }}>
           <h5>Cómo enfría el sistema</h5>
           <ol style={{ margin: '0 0 10px', paddingLeft: 18, color: '#3d4c42' }}>
             <li>La central de frío enfría agua a 5 °C.</li>
@@ -176,17 +190,27 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
       )}
 
       {ui.mode === 'recorrido' && (
-        <Card style={{ position: 'absolute', zIndex: 3, ...anchor }}>
-          <button style={{ position: 'absolute', top: 12, right: 14, fontSize: 18, color: '#7a8a7f' }} onClick={() => onMode('inicio')}>×</button>
-          <h5>Recorrido · paso {ui.step + 1} de {TOUR.length}</h5>
+        <Card key={ui.step} style={{ position: 'absolute', zIndex: 3, ...anchor }}>
+          <button style={{ position: 'absolute', top: 12, right: 14, fontSize: 18, color: '#6b7a9c' }} onClick={() => onMode('inicio')}>×</button>
+          <h5>{last ? 'Recorrido · resumen' : `Recorrido · paso ${ui.step + 1} de ${TOUR.length - 1}`}</h5>
           <h3>{step.title}</h3>
           <p>{step.text}</p>
+          {step.bullets && (
+            <ul style={{ margin: '0 0 12px', paddingLeft: 18, color: '#33425f' }}>
+              {step.bullets.map((b) => <li key={b} style={{ marginBottom: 3 }}>{b}</li>)}
+            </ul>
+          )}
+          {!last && ui.auto && <div className="bar"><i key={ui.step} style={{ width: '100%', animation: `fill ${step.secs}s linear` }} /></div>}
           <div className="row">
             {ui.step > 0 && <button className="btn" onClick={() => onStep(ui.step - 1)}>Anterior</button>}
-            {ui.step < TOUR.length - 1 ? (
-              <button className="btn go" onClick={() => onStep(ui.step + 1)}>Siguiente</button>
+            {!last && <button className={`btn ${ui.auto ? 'go' : ''}`} onClick={() => patch({ auto: !ui.auto })}>{ui.auto ? 'Pausar' : 'Reproducir'}</button>}
+            {!last ? (
+              <button className="btn" onClick={() => onStep(ui.step + 1)}>Siguiente</button>
             ) : (
-              <button className="btn go" onClick={() => onMode('inicio')}>Terminar</button>
+              <>
+                <button className="btn" onClick={() => onStep(0)}>Repetir</button>
+                <button className="btn go" onClick={() => onMode('inicio')}>Explorar</button>
+              </>
             )}
           </div>
         </Card>
@@ -198,10 +222,10 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
           <h5>Demostración · montaje del anillo</h5>
           <h3>{phaseText(p)}</h3>
           <div className="bar"><i style={{ width: `${Math.round(p * 100)}%` }} /></div>
-          <input type="range" min={0} max={1} step={0.002} value={p} onChange={(e) => patch({ scrub: Number(e.target.value), playing: false })} />
+          <input type="range" min={0} max={1} step={0.002} value={p} onChange={(e) => patch({ scrub: Number(e.target.value), playing: false, until: null })} />
           <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn" onClick={() => patch({ dir: -1, playing: true })}>Desmontar</button>
-            <button className="btn go" onClick={() => patch({ dir: 1, playing: true })}>Montar</button>
+            <button className="btn" onClick={() => patch({ dir: -1, playing: true, rate: 1 / 16, until: null })}>Desmontar</button>
+            <button className="btn go" onClick={() => patch({ dir: 1, playing: true, rate: 1 / 16, until: null })}>Montar</button>
             <button className="btn" onClick={() => patch({ playing: false })}>Pausa</button>
           </div>
         </Card>
@@ -233,7 +257,7 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
       {ui.mode === 'piezas' && (
         <>
           <Card style={{ position: 'absolute', zIndex: 3, top: 90, left: 18, width: 290, maxHeight: 'calc(100vh - 220px)', overflowY: 'auto', padding: 10 }}>
-            {(['Refrigeración', 'Montaje y estructura'] as const).map((g) => (
+            {(['Refrigeración', 'Montaje y estructura', 'Cancha'] as const).map((g) => (
               <div key={g} style={{ marginBottom: 6 }}>
                 <h5 style={{ padding: '6px 10px 2px' }}>{g}</h5>
                 {PIECES.filter((x) => x.group === g).map((x) => (
@@ -247,10 +271,23 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
           {(() => {
             const pc = PIECES.find((x) => x.id === ui.piece) ?? PIECES[0]
             return (
-              <Card style={{ position: 'absolute', zIndex: 3, ...anchor }}>
+              <Card style={{ position: 'absolute', zIndex: 3, ...anchor, maxHeight: 'calc(100vh - 130px)', overflowY: 'auto' }}>
                 <h5>{pc.group}</h5>
                 <h3>{pc.name}</h3>
                 <p>{pc.blurb}</p>
+                <div className="row" style={{ marginBottom: 6 }}>
+                  <span style={{ color: '#5f6f93', fontWeight: 600 }}>Despiece</span>
+                  <button className={`chip ${ui.px ? 'on' : ''}`} style={{ marginLeft: 'auto' }} onClick={() => patch({ px: !ui.px })}>Carcasa transparente</button>
+                </div>
+                <input type="range" min={0} max={1} step={0.01} value={ui.pe} onChange={(e) => patch({ pe: Number(e.target.value) })} />
+                <div style={{ margin: '8px 0 10px' }}>
+                  {(PIECE_PARTS[pc.id] ?? []).map((name, i) => (
+                    <div key={name} className="row" style={{ gap: 8, padding: '2px 0', flexWrap: 'nowrap' }}>
+                      <b style={{ display: 'inline-grid', placeItems: 'center', minWidth: 18, height: 18, borderRadius: '50%', background: '#c8102e', color: '#fff', fontSize: 10.5 }}>{i + 1}</b>
+                      <span>{name}</span>
+                    </div>
+                  ))}
+                </div>
                 {pc.specs.map(([k, v]) => (
                   <div key={k} className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid #e1e6f0', padding: '5px 0' }}>
                     <span style={{ color: '#5f6f93' }}>{k}</span><b style={{ textAlign: 'right' }}>{v}</b>
@@ -277,6 +314,8 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
         </Card>
       )}
 
+      {ui.mode === 'impacto' && <ImpactPanel onClose={() => onMode('inicio')} />}
+
       {ui.mode === 'ajustes' && (
         <Card style={{ position: 'absolute', zIndex: 3, bottom: 104, left: '50%', marginLeft: -170, width: 340 }}>
           <h5>Hora del día</h5>
@@ -293,7 +332,7 @@ export function Hud({ ui, patch, progress, onVR, onMode, onStep, onPoi }: Props)
       )}
 
       <div className="hud pill dock" style={{ bottom: 22, left: '50%', transform: 'translateX(-50%)' }}>
-        {(['inicio', 'recorrido', 'demo', 'partes', 'piezas', 'buscar'] as Mode[]).map((m) => (
+        {(['inicio', 'recorrido', 'demo', 'partes', 'piezas', 'buscar', 'impacto'] as Mode[]).map((m) => (
           <button key={m} className={ui.mode === m ? 'on' : ''} onClick={() => onMode(m)}>
             {ICONS[m]}
             {LABELS[m]}

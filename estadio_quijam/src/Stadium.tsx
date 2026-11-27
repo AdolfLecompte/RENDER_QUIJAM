@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import {
   BufferGeometry,
@@ -23,11 +23,12 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BAYS, TIER_O, TIER_Y, bayAngles, curvePoint, deckY, frameAt, perimeter, rows, slotU, sweep, wall } from './geometry'
-import { Beams, canvasTex, clamp, rng, Scatter, Steel, UP, type Seg } from './parts'
+import { Beams, canvasTex, clamp, Scatter, Steel, UP, type Seg } from './parts'
 import { Surroundings } from './Surroundings'
 import type { Tod } from './lighting'
 import type { PartKey } from './partsDef'
 import { Cooling } from './Cooling'
+import { Pitch } from './Pitch'
 
 // Meters. Schematic of the 2026 Metropolitano; every height/depth except the 105x70 pitch and the
 // 4 m lowered pitch is an estimate read off photos ("por validar").
@@ -96,47 +97,6 @@ function useHexTexture() {
   }, [])
 }
 
-function usePitchTexture() {
-  return useMemo(() => {
-    const S = 10
-    const c = document.createElement('canvas')
-    c.width = 105 * S
-    c.height = 70 * S
-    const g = c.getContext('2d')!
-    for (let i = 0; i < 10; i++) {
-      g.fillStyle = i % 2 ? '#2f8f4a' : '#3a9d55'
-      g.fillRect(i * 10.5 * S, 0, 10.5 * S, c.height)
-    }
-    const r = rng(11)
-    for (let i = 0; i < 14000; i++) {
-      g.fillStyle = r() > 0.5 ? 'rgba(20,70,30,0.12)' : 'rgba(170,230,150,0.10)'
-      g.fillRect(r() * c.width, r() * c.height, 2 + r() * 4, 1 + r() * 2)
-    }
-    g.strokeStyle = 'white'
-    g.lineWidth = 0.25 * S
-    const box = (x: number, y: number, w: number, h: number) => g.strokeRect(x * S, y * S, w * S, h * S)
-    box(0.2, 0.2, 104.6, 69.6)
-    g.beginPath()
-    g.moveTo(52.5 * S, 0)
-    g.lineTo(52.5 * S, 70 * S)
-    g.stroke()
-    g.beginPath()
-    g.arc(52.5 * S, 35 * S, 9.15 * S, 0, Math.PI * 2)
-    g.stroke()
-    for (const [x, dir] of [[0, 1], [105, -1]] as const) {
-      box(dir > 0 ? 0 : 105 - 16.5, 35 - 20.16, 16.5, 40.32)
-      box(dir > 0 ? 0 : 105 - 5.5, 35 - 9.16, 5.5, 18.32)
-      g.beginPath()
-      g.arc((x + dir * 11) * S, 35 * S, 0.3 * S, 0, Math.PI * 2)
-      g.fillStyle = 'white'
-      g.fill()
-    }
-    const t = new CanvasTexture(c)
-    t.colorSpace = SRGBColorSpace
-    return t
-  }, [])
-}
-
 function useSeatTexture() {
   return useMemo(
     () =>
@@ -154,7 +114,7 @@ function useSeatTexture() {
   )
 }
 
-function Bowl({ liftUpper, showLower, showUpper }: { liftUpper: number; showLower: boolean; showUpper: boolean }) {
+const Bowl = memo(function Bowl({ liftUpper, showLower, showUpper }: { liftUpper: number; showLower: boolean; showUpper: boolean }) {
   const seat = useSeatTexture()
   const geos = useMemo(() => {
     const concrete = new Color('#8d949a')
@@ -201,10 +161,11 @@ function Bowl({ liftUpper, showLower, showUpper }: { liftUpper: number; showLowe
       <mesh geometry={geos.led}><meshStandardMaterial color="#35a7ff" emissive="#35a7ff" emissiveIntensity={1.2} side={DoubleSide} /></mesh>
     </group>
   )
-}
+})
 
 // 2026 skin: white vertical louvers over a red skirt (photo), or the beige hexagon panels of the renders.
-function Facade({ hex, night }: { hex: boolean; night: boolean }) {
+// 2026 skin: white vertical louvers over a red skirt (photo), or the beige hexagon panels of the renders.
+const Facade = memo(function Facade({ hex, night }: { hex: boolean; night: boolean }) {
   const hexTex = useHexTexture()
   const louvers = useMemo(
     () =>
@@ -236,10 +197,9 @@ function Facade({ hex, night }: { hex: boolean; night: boolean }) {
       )}
     </group>
   )
-}
+})
 
-// Exposed concrete concourse levels behind the skin, as in the 1986 photos.
-function Levels() {
+const Levels = memo(function Levels() {
   const geos = useMemo(() => [8, 16].map((y) => sweep([[36, y], [47, y], [47, y + 0.7], [36, y + 0.7], [36, y]], () => new Color('#a9a79f'), 160)), [])
   return (
     <group>
@@ -250,7 +210,7 @@ function Levels() {
       ))}
     </group>
   )
-}
+})
 
 const OFF = { hO: 46, hY: 36, iO: 24, iY: 30, bO: 49 }
 const OPEN_ANGLE = (70 * Math.PI) / 180
@@ -460,7 +420,7 @@ function RingModules({ p }: { p: number }) {
 }
 
 // Permanent foundation dice and anchor plates under every frame column: the "plug" the demountable ring clips into.
-function Pads() {
+const Pads = memo(function Pads() {
   const items = useMemo(() => {
     const ts = bayAngles(BAYS)
     const pads: { p: readonly [number, number, number]; s: readonly [number, number, number]; ry: number }[] = []
@@ -477,11 +437,71 @@ function Pads() {
       <meshStandardMaterial color="#8d8f90" roughness={0.95} />
     </Scatter>
   )
-}
+})
 
 // Two crawler cranes, one per half of the ring, each working its bays in order: pick a module from the yard,
 // swing it in over the open petal, set it on the frame, then crawl to the next bay.
+const CRANE_YEL = '#e2b007'
+
+// Crawler crane body at stadium scale: tracks with shoes and rollers, deck, cab, engine, counterweight stack, A-frame.
+const CraneBody = memo(function CraneBody() {
+  const tex = useMemo(
+    () =>
+      canvasTex(64, (g, sz) => {
+        g.fillStyle = '#2b2d30'
+        g.fillRect(0, 0, sz, sz)
+        g.fillStyle = '#4a4e53'
+        for (let i = 0; i < 8; i++) g.fillRect(0, i * 8, sz, 3)
+      }),
+    [],
+  )
+  tex.repeat.set(1, 3)
+  const mat = (c: string, m = 0.3, r = 0.6) => <meshStandardMaterial color={c} metalness={m} roughness={r} />
+  return (
+    <group>
+      {[-3.4, 3.4].map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 1, 0]}><boxGeometry args={[2.2, 2, 11]} /><meshStandardMaterial map={tex} roughness={0.8} /></mesh>
+          {[-5.2, 5.2].map((z) => <mesh key={z} position={[0, 1, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[1, 1, 2.3, 14]} />{mat('#3a3d41', 0.5)}</mesh>)}
+          {[-3.4, -1.7, 0, 1.7, 3.4].map((z) => <mesh key={z} position={[x > 0 ? 1.15 : -1.15, 0.6, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.5, 0.5, 0.3, 10]} />{mat('#59636d', 0.6)}</mesh>)}
+        </group>
+      ))}
+      <mesh position={[0, 2.2, 0]}><boxGeometry args={[6, 1.2, 6.5]} />{mat('#2b2d30', 0.3, 0.8)}</mesh>
+      <mesh position={[0, 3.0, 0]}><torusGeometry args={[2.8, 0.2, 8, 24]} />{mat('#59636d', 0.7, 0.4)}</mesh>
+      <mesh position={[0, 3.35, 0.4]}><boxGeometry args={[6.6, 0.4, 9]} />{mat(CRANE_YEL)}</mesh>
+      <mesh position={[0.6, 4.8, 0.2]}><boxGeometry args={[3.6, 2.6, 4.6]} />{mat(CRANE_YEL)}</mesh>
+      {Array.from({ length: 8 }, (_, i) => <mesh key={i} position={[-1.25, 4.1 + i * 0.22, 0.2]}><boxGeometry args={[0.06, 0.08, 4.4]} />{mat('#1c1f22', 0.1, 0.9)}</mesh>)}
+      <mesh position={[-1.4, 6.8, 1.4]}><cylinderGeometry args={[0.22, 0.22, 2, 8]} />{mat('#2b2d30', 0.5)}</mesh>
+      <mesh position={[2.0, 5.1, -2.3]}><boxGeometry args={[2.4, 2.8, 2.4]} />{mat(CRANE_YEL)}</mesh>
+      <mesh position={[2.0, 5.4, -3.52]}><boxGeometry args={[2.0, 1.4, 0.05]} /><meshStandardMaterial color="#9ccbe6" metalness={0.9} roughness={0.08} /></mesh>
+      <mesh position={[3.23, 5.4, -2.3]}><boxGeometry args={[0.05, 1.4, 1.9]} /><meshStandardMaterial color="#9ccbe6" metalness={0.9} roughness={0.08} /></mesh>
+      {[0, 1, 2, 3].map((i) => <mesh key={i} position={[0, 4.0 + i * 0.75, 5.4]}><boxGeometry args={[5.4, 0.7, 3.2]} />{mat('#454b52', 0.2, 0.85)}</mesh>)}
+      {[[-1.5, 0.2], [1.5, 0.2], [-1.5, 2.4], [1.5, 2.4]].map(([x, z], i) => (
+        <mesh key={i} position={[x * 0.9, 9.2, z + 0.8]} rotation={[0.3, 0, x > 0 ? -0.08 : 0.08]}><boxGeometry args={[0.35, 11, 0.35]} />{mat(CRANE_YEL)}</mesh>
+      ))}
+    </group>
+  )
+})
+
 function Cranes({ p }: { p: number }) {
+  const lattice = useMemo(() => {
+    const t = canvasTex(64, (g, sz) => {
+      g.strokeStyle = '#fff'
+      g.lineWidth = 5
+      g.beginPath()
+      g.moveTo(0, 0)
+      g.lineTo(sz, sz / 2)
+      g.lineTo(0, sz)
+      g.moveTo(0, 0)
+      g.lineTo(0, 0)
+      g.stroke()
+      g.fillStyle = '#fff'
+      g.fillRect(0, 0, 6, sz)
+      g.fillRect(sz - 6, 0, 6, sz)
+    })
+    t.repeat.set(1, 14)
+    return t
+  }, [])
   const groups = useRef<(Group | null)[]>([])
   const booms = useRef<(Mesh | null)[]>([])
   const cables = useRef<(Mesh | null)[]>([])
@@ -520,14 +540,10 @@ function Cranes({ p }: { p: number }) {
     <group>
       {[0, 1].map((c) => (
         <group key={c} ref={(g) => { groups.current[c] = g }} visible={false}>
-          <mesh position={[0, 1, 0]}><boxGeometry args={[7, 2, 11]} /><meshStandardMaterial color="#2b2d30" roughness={0.8} /></mesh>
-          <mesh position={[0, 3.5, 1]}><boxGeometry args={[5, 3, 5]} /><meshStandardMaterial color="#e2b007" roughness={0.5} /></mesh>
-          <mesh position={[1.8, 4.6, -1.8]}><boxGeometry args={[2.2, 2, 2.2]} /><meshStandardMaterial color="#e2b007" roughness={0.5} /></mesh>
-          <mesh position={[0, 3.5, 4.4]}><boxGeometry args={[5, 2.6, 2.6]} /><meshStandardMaterial color="#555a5e" roughness={0.8} /></mesh>
-          <mesh position={[0, 10, 1.8]} rotation={[0.35, 0, 0]}><boxGeometry args={[0.7, 9, 0.7]} /><meshStandardMaterial color="#e2b007" /></mesh>
+          <CraneBody />
           <mesh ref={(m) => { booms.current[c] = m }}>
-            <cylinderGeometry args={[0.35, 0.7, 1, 6]} />
-            <meshStandardMaterial color="#e2b007" metalness={0.4} roughness={0.5} />
+            <cylinderGeometry args={[0.45, 0.8, 1, 4]} />
+            <meshStandardMaterial color="#e2b007" map={lattice} alphaTest={0.5} side={DoubleSide} metalness={0.4} roughness={0.5} />
           </mesh>
           <mesh ref={(m) => { cables.current[c] = m }}>
             <cylinderGeometry args={[0.1, 0.1, 1, 4]} />
@@ -539,6 +555,70 @@ function Cranes({ p }: { p: number }) {
   )
 }
 const SLOTS_N = BAYS / 2
+
+// Retractable access towers, one per crane: the mast climbs with the frame, retracts once the module is set, and rolls
+// (already retracted) to the next bay. Nothing is assembled or taken apart bay by bay.
+function Scaffolds({ p }: { p: number }) {
+  const N = 5
+  const groups = useRef<(Group | null)[]>([])
+  const masts = useRef<(Mesh | null)[][]>([[], []])
+  const decks = useRef<(Group | null)[]>([])
+  const ties = useRef<(Mesh | null)[]>([])
+  const ts = useMemo(() => bayAngles(BAYS), [])
+  useLayoutEffect(() => {
+    const midAngle = (i: number) => (ts[i] + (i < BAYS - 1 ? ts[i + 1] : ts[0] + Math.PI * 2)) / 2
+    for (let c = 0; c < 2; c++) {
+      const g = groups.current[c]
+      const deck = decks.current[c]
+      const tie = ties.current[c]
+      if (!g || !deck || !tie) continue
+      const k = Math.min(SLOTS_N - 1, Math.floor(p * SLOTS_N))
+      const u = clamp(p * SLOTS_N - k)
+      const bay = c * SLOTS_N + k
+      const next = c * SLOTS_N + Math.min(SLOTS_N - 1, k + 1)
+      const ang = midAngle(bay) + (midAngle(next) - midAngle(bay)) * smooth(clamp((u - 0.9) / 0.1))
+      const f = frameAt(ang, 50)
+      g.position.set(f.x, 0, f.z)
+      g.rotation.y = f.rotY
+      g.visible = p > 0.001 && p < 0.999
+      const grow = smooth(clamp(u / 0.25))
+      const retract = smooth(clamp((u - 0.88) / 0.1))
+      const H = 4 + (deckY(44.8) - 4) * grow * (1 - retract)
+      const sh = H / N
+      masts.current[c].forEach((m, i) => {
+        if (!m) return
+        m.position.y = (i + 0.5) * sh + 1
+        m.scale.y = sh + 0.5
+      })
+      deck.position.y = H + 1
+      tie.position.y = H - 0.2
+      tie.visible = grow > 0.05 && retract < 0.5
+    }
+  }, [p, ts])
+  return (
+    <group>
+      {[0, 1].map((c) => (
+        <group key={c} ref={(g) => { groups.current[c] = g }} visible={false}>
+          <mesh position={[0, 0.6, 0]}><boxGeometry args={[3.4, 1.2, 3.4]} /><meshStandardMaterial color="#c8102e" metalness={0.3} roughness={0.5} /></mesh>
+          {[-2, 2].map((x) => <mesh key={x} position={[x, 0.4, 0]}><boxGeometry args={[1, 0.8, 4.4]} /><meshStandardMaterial color="#2b2d30" roughness={0.9} /></mesh>)}
+          {Array.from({ length: N }, (_, i) => (
+            <mesh key={i} ref={(m) => { masts.current[c][i] = m }}>
+              <boxGeometry args={[1.5 - i * 0.2, 1, 1.5 - i * 0.2]} />
+              <meshStandardMaterial color={i % 2 ? '#aab4c4' : '#c9d1dc'} metalness={0.7} roughness={0.35} />
+            </mesh>
+          ))}
+          <mesh ref={(m) => { ties.current[c] = m }} position={[0, 10, -2.6]}><boxGeometry args={[0.16, 0.16, 5.2]} /><meshStandardMaterial color="#e2b007" metalness={0.5} /></mesh>
+          <group ref={(d) => { decks.current[c] = d }}>
+            <mesh><boxGeometry args={[4, 0.14, 3]} /><meshStandardMaterial color="#c8102e" metalness={0.3} /></mesh>
+            <mesh position={[0, 0.55, 1.5]}><boxGeometry args={[4, 1.1, 0.08]} /><meshStandardMaterial color="#e9eef2" transparent opacity={0.8} /></mesh>
+            <mesh position={[0, 0.55, -1.5]}><boxGeometry args={[4, 1.1, 0.08]} /><meshStandardMaterial color="#e9eef2" transparent opacity={0.8} /></mesh>
+          </group>
+        </group>
+      ))}
+    </group>
+  )
+}
+
 
 // Hexagonal ring terrace: hexagon outline with an open courtyard, as on the access towers in the photos.
 function hexRing(R: number, wall: number, h: number) {
@@ -574,7 +654,7 @@ function HexTower({ levels, R }: { levels: number; R: number }) {
 }
 
 // Corner access towers plus the large double-hexagon entrance with a crossing walkway and a ramp up to the bowl.
-function Towers() {
+const Towers = memo(function Towers() {
   const corners = useMemo(() => [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4].map((t) => curvePoint(t, 72)), [])
   const f = useMemo(() => frameAt(Math.PI / 2, 76), [])
   const concrete = <meshStandardMaterial color="#b9b5ac" roughness={0.92} />
@@ -599,9 +679,13 @@ function Towers() {
       </group>
     </group>
   )
-}
+})
 
 // Section cuts and X-ray both work by editing the materials that already exist under the group.
+// Kept outside userData: R3F replaces userData whenever a component re-renders with a new literal, which used to wipe the saved state
+// and made the ghosted look permanent after leaving the cooling view.
+const ORIG = new WeakMap<Material, { transparent: boolean; opacity: number; depthWrite: boolean }>()
+
 function useViewEffects(group: RefObject<Group | null>, cooling: boolean) {
   useEffect(() => {
     group.current!.traverse((o) => {
@@ -609,8 +693,8 @@ function useViewEffects(group: RefObject<Group | null>, cooling: boolean) {
       if (!mat) return
       for (const m of Array.isArray(mat) ? mat : [mat]) {
         if (m.userData.sky) continue
-        m.userData.orig ??= { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite }
-        const orig = m.userData.orig
+        if (!ORIG.has(m)) ORIG.set(m, { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite })
+        const orig = ORIG.get(m)!
         const ghost = cooling && !m.userData.cool
         m.transparent = ghost || orig.transparent
         m.opacity = ghost ? (typeof m.userData.keep === 'number' ? m.userData.keep : 0.1) : orig.opacity
@@ -622,7 +706,6 @@ function useViewEffects(group: RefObject<Group | null>, cooling: boolean) {
 }
 
 export function Stadium({ ring, scrub, layers, explode, cooling, hex, tod, parts, onProgress }: StadiumOpts) {
-  const pitch = usePitchTexture()
   const eased = useEased(ring ? 1 : 0, 16)
   const p = scrub ?? eased
   useEffect(() => onProgress?.(p), [p, onProgress])
@@ -651,10 +734,9 @@ export function Stadium({ ring, scrub, layers, explode, cooling, hex, tod, parts
         <planeGeometry args={[152, 110]} />
         <meshStandardMaterial color="#2c7a41" />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, PITCH_Y, 0]}>
-        <planeGeometry args={[105, 70]} />
-        <meshStandardMaterial map={pitch} emissiveMap={pitch} emissive={tod === 'noche' ? '#ffffff' : '#000000'} emissiveIntensity={0.55} userData={{ keep: 0.9 }} />
-      </mesh>
+      <group position={[0, PITCH_Y, 0]}>
+        <Pitch night={tod === 'noche'} />
+      </group>
       </group>
       <Bowl liftUpper={lift(0.25, 45)} showLower={parts.gradaBaja} showUpper={parts.gradaAlta} />
       <group position={[0, lift(0.35, 24), 0]}>
@@ -669,10 +751,19 @@ export function Stadium({ ring, scrub, layers, explode, cooling, hex, tod, parts
         <Pads />
         <group position={[0, lift(0.1, 80), 0]}><RingModules p={p} /></group>
         <Cranes p={p} />
+        <Scaffolds p={p} />
       </group>
       <group position={[0, lift(0, 130), 0]} visible={parts.cubierta}><Roof p={p} tod={tod} arms={parts.brazos} /></group>
       <group visible={parts.torres}><Towers /></group>
-      {cooling && <Cooling p={p} />}
+      {cooling && (
+        <>
+          <Cooling p={p} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.35, 0]} receiveShadow>
+            <planeGeometry args={[760, 760]} />
+            <shadowMaterial opacity={0.3} userData={{ cool: true }} />
+          </mesh>
+        </>
+      )}
     </group>
   )
 }
