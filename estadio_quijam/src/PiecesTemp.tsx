@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode } from 'react'
-import { Quaternion } from 'three'
+import { useMemo, useRef, type ReactNode } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { Quaternion, type Group, type Mesh } from 'three'
 import { Beams, Scatter, type Item, type Seg } from './parts'
 import { B, Bolts, C, Part, Tag, Tor, X, useXray, v, type V3 } from './pieceKit'
 
@@ -324,6 +325,138 @@ export function Cilindro(): ReactNode {
         <B p={[-1.6, 0.9, 1.5]} s={[0.4, 0.04, 0.4]} c="#c8102e" />
         <C p={[-1.9, 1.0, 1.2]} r={0.05} h={0.04} rot={[X, 0, 0]} c="#e9eef2" seg={16} />
         <Tag n={6} at={[-1.5, 1.4, 1.5]}>Central hidráulica: motor, depósito y filtro</Tag>
+      </Part>
+    </group>
+  )
+}
+
+// Retractable access tower: tracked base with four outriggers, hydraulic power pack and control cabinet, a six-section telescopic mast with guide rollers
+// and lock pins, a gated platform, a wind sensor with beacon, and a clamp that ties the mast to the steel frame. The mast extends and retracts on a loop.
+export function Retractil(): ReactNode {
+  const N = 6
+  const tubes = useRef<(Mesh | null)[]>([])
+  const heads = useRef<(Group | null)[]>([])
+  const deck = useRef<Group>(null)
+  const clamp = useRef<Group>(null)
+  const cups = useRef<Group>(null)
+  useFrame(({ clock }) => {
+    const H = 4 + 24 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 0.55))
+    const sh = H / N
+    tubes.current.forEach((m, i) => {
+      if (!m) return
+      m.position.y = (i + 0.5) * sh + 1.2
+      m.scale.y = sh + 0.5
+    })
+    heads.current.forEach((g, i) => g && (g.position.y = (i + 1) * sh + 1.2 + 0.25))
+    if (deck.current) deck.current.position.y = H + 1.2
+    if (clamp.current) clamp.current.position.y = H - 0.4
+    if (cups.current) cups.current.rotation.y = clock.elapsedTime * 3
+  })
+  const shoes = useMemo<Item[]>(() => Array.from({ length: 2 * 14 }, (_, i) => ({ p: [i < 14 ? -1.9 : 1.9, i < 14 ? 0.03 : 0.03, -2.4 + (i % 14) * 0.37] as const })), [])
+  const rails: Seg[] = useMemo(() => {
+    const t: Seg[] = []
+    const x = 2
+    const z = 1.5
+    for (const [a, b] of [[-x, -z], [x, -z], [-x, z], [x, z]]) t.push([v(a, 0, b), v(a, 1.1, b)])
+    for (const y of [0.55, 1.1]) t.push([v(-x, y, z), v(x, y, z)], [v(-x, y, -z), v(x, y, -z)], [v(-x, y, -z), v(-x, y, z)], [v(x, y, -z), v(x, y, z)])
+    return t
+  }, [])
+  return (
+    <group>
+      <B p={[0, 16.4, -3.4]} s={[0.12, 32, 0.34]} c="#cdd4da" m={0.7} />
+      {[-0.14, 0.14].map((x) => <B key={x} p={[x * 1.4, 16.4, -3.4]} s={[0.05, 32, 0.34]} c="#cdd4da" m={0.7} />)}
+      <B p={[0, 0.6, -3.4]} s={[1.2, 0.2, 1.2]} c="#59636d" />
+
+      <Part d={[0, -5, 0]}>
+        {[-1.9, 1.9].map((x) => (
+          <group key={x}>
+            <B p={[x, 0.45, 0]} s={[1.2, 0.8, 5.6]} c="#2b2d30" m={0.2} r={0.9} />
+            {[-2.8, 2.8].map((z) => <C key={z} p={[x, 0.45, z]} r={0.45} h={1.3} rot={[0, 0, X]} c="#3a3d41" m={0.5} seg={20} />)}
+            {[-1.6, 0, 1.6].map((z) => <C key={z} p={[x, 0.3, z]} r={0.28} h={1.2} rot={[0, 0, X]} c="#4a5057" m={0.5} seg={12} />)}
+          </group>
+        ))}
+        <Scatter items={shoes}>
+          <boxGeometry args={[1.3, 0.06, 0.3]} />
+          <meshStandardMaterial color="#3a3d41" metalness={0.5} roughness={0.7} />
+        </Scatter>
+        <B p={[0, 0.95, 0]} s={[3.6, 0.5, 5]} c="#c8102e" m={0.3} />
+        {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => (
+          <group key={`${sx}${sz}`}>
+            <B p={[sx * 2.4, 0.75, sz * 1.8]} s={[1.6, 0.18, 0.18]} c="#7d8791" m={0.6} />
+            <C p={[sx * 3.15, 0.5, sz * 1.8]} r={0.09} h={0.9} c="#e9eef2" m={1} seg={12} />
+            <C p={[sx * 3.15, 0.95, sz * 1.8]} r={0.14} h={0.35} c="#2f3a45" m={0.6} seg={12} />
+            <B p={[sx * 3.15, 0.04, sz * 1.8]} s={[0.7, 0.08, 0.7]} c="#59636d" />
+          </group>
+        ))}
+        <Tag n={1} at={[3.2, 0.4, 0]}>Base con orugas y cuatro estabilizadores</Tag>
+      </Part>
+
+      <Part d={[0, 4, 14]}>
+        <B p={[-1.1, 1.7, 1.2]} s={[1.0, 0.9, 1.6]} c="#e2b007" m={0.3} />
+        <C p={[-0.4, 1.55, 1.5]} r={0.22} h={0.6} c="#10295c" m={0.4} seg={16} />
+        <B p={[0.9, 1.75, 1.7]} s={[0.9, 1.0, 0.4]} c="#e9eef2" m={0.3} />
+        <B p={[0.9, 1.9, 1.92]} s={[0.5, 0.3, 0.03]} c="#0e8fe6" m={0} e="#0a5a9a" />
+        <C p={[0.9, 1.45, 1.92]} r={0.04} h={0.05} rot={[X, 0, 0]} c="#c8102e" m={0.3} seg={10} />
+        <Beams segs={[[v(-0.2, 1.8, 0.4), v(-1.2, 1.4, -1.0)], [v(0, 2.0, -1.4), v(0, 2.6, -2.2)]]} radius={0.035} color="#1b1d20" matte />
+        <Tag n={2} at={[0, 2.8, 1.9]}>Central hidráulica y armario de control</Tag>
+      </Part>
+
+      <Part d={[11, 0, 0]}>
+        {Array.from({ length: N }, (_, i) => (
+          <mesh key={i} ref={(m) => { tubes.current[i] = m }} castShadow>
+            <boxGeometry args={[1.5 - i * 0.18, 1, 1.5 - i * 0.18]} />
+            <meshStandardMaterial color={i % 2 ? '#aab4c4' : '#c9d1dc'} metalness={0.7} roughness={0.35} />
+          </mesh>
+        ))}
+        {Array.from({ length: N }, (_, i) => (
+          <group key={i} ref={(g) => { heads.current[i] = g }}>
+            <B p={[0, 0, 0]} s={[1.58 - i * 0.18, 0.1, 1.58 - i * 0.18]} c="#59636d" m={0.7} />
+            {[-1, 1].map((k) => <C key={k} p={[k * (0.74 - i * 0.09), -0.1, 0]} r={0.05} h={0.14} rot={[X, 0, 0]} c="#2b333b" seg={8} />)}
+            <C p={[0, -0.12, 0.74 - i * 0.09]} r={0.03} h={0.3} rot={[0, 0, X]} c="#c8102e" m={0.4} seg={8} />
+          </group>
+        ))}
+        <Tag n={3} at={[0, 31, 0]}>Mástil telescópico: 6 tramos con rodillos y pasadores</Tag>
+      </Part>
+
+      <Part d={[-12, 0, 0]}>
+        <group ref={deck}>
+          <B p={[0, 0, 0]} s={[4, 0.12, 3]} c="#c8102e" m={0.3} />
+          <B p={[0, 0.07, 0]} s={[3.8, 0.03, 2.8]} c="#2b333b" m={0.5} r={0.6} />
+          {[-1.5, 1.5].map((z) => <B key={z} p={[0, 0.17, z]} s={[4, 0.15, 0.04]} c="#e2b007" />)}
+          {[-2, 2].map((x) => <B key={x} p={[x, 0.17, 0]} s={[0.04, 0.15, 3]} c="#e2b007" />)}
+          <Beams segs={rails} radius={0.02} color="#e9eef2" />
+          <B p={[0, 0.55, 1.5]} s={[1.1, 0.9, 0.05]} c="#c8102e" m={0.3} o={0.6} />
+          <B p={[1.6, 0.9, -1.2]} s={[0.5, 0.35, 0.3]} c="#10295c" m={0.3} />
+          <C p={[1.6, 1.2, -1.2]} r={0.015} h={0.2} c="#aeb8c2" seg={6} />
+          {[-1.6, 1.6].map((x) => <B key={x} p={[x, -0.3, 1.2]} s={[0.4, 0.14, 0.2]} c="#fff4d0" m={0} e="#fff4d0" />)}
+          <Tag n={4} at={[0, 1.7, 1.6]}>Plataforma con baranda, portón y rodapié</Tag>
+        </group>
+      </Part>
+
+      <Part d={[0, 9, 0]}>
+        <group ref={clamp}>
+          <B p={[0, 0.9, 0]} s={[0.1, 1.8, 0.1]} c="#aeb8c2" m={0.7} />
+          <group ref={cups}>
+            {[0, 1, 2].map((i) => (
+              <group key={i} rotation={[0, (i / 3) * Math.PI * 2, 0]}>
+                <B p={[0.28, 1.85, 0]} s={[0.56, 0.03, 0.03]} c="#aeb8c2" />
+                <mesh position={[0.58, 1.85, 0]}><sphereGeometry args={[0.1, 10, 8, 0, Math.PI]} /><meshStandardMaterial color="#e9eef2" side={2} /></mesh>
+              </group>
+            ))}
+          </group>
+          <C p={[0, 1.95, 0]} r={0.09} h={0.16} c="#c8102e" m={0.1} seg={10} />
+          <mesh position={[0, 2.08, 0]}><sphereGeometry args={[0.09, 10, 8]} /><meshStandardMaterial color="#ff2a1a" emissive="#ff2a1a" emissiveIntensity={1.4} /></mesh>
+        </group>
+        <Tag n={5} at={[0, 31.5, 0.6]}>Anemómetro y baliza: alarma de viento</Tag>
+      </Part>
+
+      <Part d={[0, 0, -12]}>
+        <B p={[0, 14, -2.4]} s={[0.1, 0.1, 1.9]} c="#e2b007" m={0.5} />
+        <B p={[0, 14, -3.4]} s={[0.55, 0.5, 0.55]} c="#59636d" m={0.7} />
+        {[-0.35, 0.35].map((x) => <B key={x} p={[x, 14, -3.7]} s={[0.1, 0.45, 0.35]} c="#aeb8c2" m={0.8} />)}
+        <C p={[0, 14, -3.1]} r={0.06} h={0.6} rot={[0, 0, X]} c="#2f3a45" m={0.7} seg={10} />
+        <Bolts p={[0, 14, -3.7]} r={0.18} n={4} axis="z" s={0.05} c="#c8d0d6" />
+        <Tag n={6} at={[0, 15.2, -3.4]}>Amarre al marco con mordazas hidráulicas</Tag>
       </Part>
     </group>
   )
