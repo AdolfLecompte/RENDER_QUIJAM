@@ -28,6 +28,7 @@ export type UI = {
   explode: number | null
   cooling: boolean
   walk: boolean
+  vrp: boolean // VR: show the selected piece on a floating table next to the maquette
   hex: boolean
   tod: Tod
   shadows: boolean

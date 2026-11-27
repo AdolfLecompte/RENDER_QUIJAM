@@ -127,20 +127,39 @@ function Stats() {
 
 // Always mounted and only hidden: unmounting drei Html while React is committing throws removeChild errors that leave the view half-updated.
 // While the ring is built, the camera rides along with the first crane so the lift, swing and landing are close and in view.
-function FollowCam({ on, p }: { on: boolean; p: number }) {
+// Touching the orbit controls hands the camera back to the user until the next tour step.
+function FollowCam({ on, p, orbit, step }: { on: boolean; p: number; orbit: boolean; step: number }) {
   const camera = useThree((st) => st.camera)
   const controls = useThree((st) => st.controls) as unknown as { target: Vector3; update: () => void } | null
   const ts = useMemo(() => bayAngles(BAYS), [])
   const since = useRef(0)
   const pos = useRef(new Vector3())
   const look = useRef(new Vector3())
+  const freed = useRef(false)
+  useEffect(() => {
+    freed.current = false
+  }, [step])
+  useEffect(() => {
+    if (!controls) return
+    const c = controls as unknown as { addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void }
+    const grab = () => (freed.current = true)
+    c.addEventListener('start', grab)
+    return () => c.removeEventListener('start', grab)
+  }, [controls])
   useFrame((_, dt) => {
-    if (!on || !controls) {
+    if (!on || !controls || freed.current) {
       since.current = 0
       return
     }
     since.current += dt
     if (since.current < 1.2) return // let the fly-in finish first
+    if (orbit) {
+      // slow turn around the target, keeping whatever distance the camera has
+      const o = camera.position.clone().sub(controls.target).applyAxisAngle(new Vector3(0, 1, 0), dt * 0.22)
+      camera.position.copy(controls.target).add(o)
+      controls.update()
+      return
+    }
     const k = Math.min(SLOTS - 1, Math.floor(p * SLOTS))
     const mid = (i: number) => (ts[i] + (i < BAYS - 1 ? ts[i + 1] : ts[0] + Math.PI * 2)) / 2
     const f = frameAt(mid(k), 40)
@@ -195,6 +214,7 @@ const initial: UI = {
   explode: q.get('explode') ? Number(q.get('explode')) : null,
   cooling: q.get('cool') === '1',
   walk: false,
+  vrp: false,
   hex: q.get('hex') === '1',
   tod: (q.get('tod') as Tod) ?? 'dia',
   shadows: q.get('shadows') !== '0',
@@ -216,8 +236,11 @@ export default function App() {
   }, [])
   const originRef = useRef<Group>(null)
   // shadows are too costly on the headset; the canvas remounts on that change, so enter VR right after
+  // vrMode keeps the Canvas key fixed: remounting it (shadows, time of day) would kill the running XR session
+  const [vrMode, setVrMode] = useState(false)
+  useEffect(() => store.onSessionEnd(() => setVrMode(false)), [])
   const enterVR = () => {
-    patch({ shadows: false })
+    setVrMode(true)
     window.setTimeout(() => store.enterVR(), 300)
   }
 
@@ -298,15 +321,15 @@ export default function App() {
     <>
       <Hud ui={ui} patch={patch} progress={progress} onVR={enterVR} onMode={onMode} onStep={goStep} onPoi={goPoi} />
       <Canvas
-        key={`${stadium}${ui.shadows}${ui.tod}`}
-        shadows={ui.shadows}
+        key={vrMode ? 'vr' : `${stadium}${ui.shadows}${ui.tod}`}
+        shadows={ui.shadows && !vrMode}
         dpr={[1, 1.5]}
         camera={{ position: stadium ? START.pos : [3.0, 2.1, 3.7], fov: 55 }}
       >
         <Rig tod={ui.tod} fog={stadium && !ui.walk} />
         <XR store={store}>
           <XROrigin ref={originRef} position={[0, 0, 3]} />
-          <VrRig ui={ui} patch={patch} originRef={originRef} />
+          <VrRig ui={ui} patch={patch} originRef={originRef} onStep={goStep} onMode={onMode} onExit={() => store.getState().session?.end()} />
           {/* local sky studio so metal has something to reflect (no HDRI download) */}
           <Environment resolution={256} frames={1} environmentIntensity={TOD[ui.tod].env}>
             <Lightformer form="rect" intensity={2.5} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[30, 30, 1]} />
@@ -326,9 +349,14 @@ export default function App() {
           ) : (
             <PieceScene id={ui.piece} explode={ui.pe} xray={ui.px} />
           )}
+          {stadium && ui.vrp && !ui.walk && (
+            <group position={[0, 0.85, 0.9]} scale={0.14}>
+              <PieceScene id={ui.piece} explode={ui.pe} xray={ui.px} />
+            </group>
+          )}
           <OrbitControls makeDefault target={stadium ? START.look : [0, 1.2, 0]} autoRotate={!stadium} autoRotateSpeed={1.1} />
           <CameraRig fly={fly} />
-          <FollowCam on={ui.mode === 'recorrido' && !!TOUR[ui.step]?.follow && progress < 0.995} p={progress} />
+          <FollowCam on={!vrMode && ui.mode === 'recorrido' && ((!!TOUR[ui.step]?.follow && progress < 0.995) || !!TOUR[ui.step]?.orbit)} p={progress} orbit={!!TOUR[ui.step]?.orbit} step={ui.step} />
           <CompassSync />
           <Stats />
           <ViewShift shift={ui.mode === 'recorrido' || ui.mode === 'demo' || ui.mode === 'partes'} />

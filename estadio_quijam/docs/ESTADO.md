@@ -18,11 +18,11 @@
 
 **HUD** (`Hud.tsx`): dock con Inicio, Recorrido, Demo, Partes, Piezas, Buscar, Impacto y Ajustes; puntos de interés; brújula.
 
-**Recorrido** (`tour.ts`): 5 pasos más el resumen. Los pasos del anillo animan el armado con las grúas y terminan con el anillo armado (`follow` hace que la cámara siga a la primera grúa; `rate` y `until` controlan velocidad y tope).
+**Recorrido** (`tour.ts`): El montaje con grúas se ve una sola vez (paso 2); el paso 3 muestra el anillo armado con la cámara girando. Si el usuario toca la cámara, deja de guiarla hasta el siguiente paso (`follow` hace que la cámara siga a la primera grúa; `rate` y `until` controlan velocidad y tope).
 
 **Impacto** (`Impact.tsx`): escenario editable de presupuesto y retorno, agua (lluvia captada, calor al río) y energía (sol contra consumo del frío). **Todas las cifras de partida son supuestos.**
 
-**VR** (`Vr.tsx`): locomoción de `@react-three/xr` (stick izquierdo camina, derecho gira 30°), panel en la muñeca izquierda y modo caminable 1:1. **No probado en un Quest.**
+**VR** (`Vr.tsx`): panel de 5 pestañas (Ir, Recorrido, Partes, Piezas, Ajustes). Con control izquierdo va en la muñeca; con manos flota frente a la cabeza y "Traer el panel" lo recoloca. Palanca izquierda camina, derecha gira 30°. Recorrido guiado con tarjeta, Partes y capas, Piezas en una mesa flotante, 7 puntos de teletransporte, y salir de VR. El Canvas usa una clave fija en VR (`vrMode`) porque remontarlo mata la sesión. `?vrpanel=1&mode=demo` dibuja el panel en el escritorio para revisar el diseño. **No probado en un Quest** (la posición del panel en la muñeca y las alturas de los puntos son a ojo).
 
 ## Cómo probar
 
@@ -61,7 +61,6 @@ Pruebas con clics: Chrome headless con `--use-gl=angle --use-angle=swiftshader -
 - Decisión abierta: ¿el anillo es de un solo uso (2033-35) o reutilizable?
 
 **Modelo y diseño**
-- El andamio retráctil sigue con el detalle anterior; falta subirlo al nivel del andamio tradicional, el puntal, el dado y el cilindro (ya detallados en `PiecesTemp.tsx`).
 - El render promocional muestra cosas que no tenemos: aro de cubierta blanco y ancho, plaza de acceso con rampas y palmeras, foso de jardín oscuro, campo secundario detrás e interior casi todo rojo.
 - Alrededores: la ubicación del puente peatonal y la orientación de las calles son aproximadas.
 - Niveles y rampas exteriores de concreto de la estructura de 1986, todavía simplificados.
